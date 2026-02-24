@@ -1,0 +1,53 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: banking-postgres
+    environment:
+      POSTGRES_DB: banking
+      POSTGRES_USER: banking
+      POSTGRES_PASSWORD: banking
+      TZ: UTC
+    ports:
+      - "5444:5432"   # host -> container (optional; keep if you want host access)
+    volumes:
+      - banking_pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U banking -d banking"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: banking-backend:latest
+    container_name: banking-app
+    ports:
+      - "8080:8080"   # optional; keep if you want host access
+    environment:
+      # inside docker network use service name "postgres", NOT localhost
+      DB_URL: jdbc:postgresql://postgres:5432/banking
+
+      # force JVM timezone (optional)
+      JAVA_TOOL_OPTIONS: "-Duser.timezone=UTC"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+      - shared-net   # <-- added so other compose stacks (k6) can reach it
+
+networks:
+  internal:
+    driver: bridge
+
+  shared-net:
+    external: true   # <-- you must create it once: `docker network create shared-net`
+
+volumes:
+  banking_pgdata:
